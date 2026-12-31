@@ -121,7 +121,7 @@ async function loadOwnedRow(
   | { kind: "error"; message: string }
 > {
   const identity = await getRequestIdentity(request);
-  if (!identity.userId && !identity.sessionId) return { kind: "forbidden" };
+  if (!identity.userId) return { kind: "forbidden" };
 
   const { data, error } = await supabaseAdmin
     .from("characters")

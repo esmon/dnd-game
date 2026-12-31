@@ -32,11 +32,8 @@ import {
 // One-shot bootstrap for the arena page. Branches on auth state:
 //
 //   • Anonymous (user === null): single-character localStorage flow. Reads
-//     `dnd-local-character`; if empty, falls back once to any session-id
-//     Supabase characters from the legacy model and migrates the most
-//     recent down to localStorage. After this migration the user is local-
-//     only; signing in eventually moves them up to Supabase via the claim
-//     flow (Phase 6).
+//     `dnd-local-character`; if empty, goes to character creation. Signing
+//     in moves the character up to Supabase via the claim flow.
 //
 //   • Signed-in (user set): existing Supabase flow keyed by session_id.
 //     Phase 5 will switch this to user_id queries.
@@ -81,7 +78,7 @@ export function useArenaBootstrap({
         if (user) {
           character = await loadFromSupabase(router);
         } else {
-          character = await loadFromLocalOrLegacySupabase();
+          character = getLocalCharacter();
           if (!character) {
             router.push("/create");
             return;
@@ -133,27 +130,6 @@ export function useArenaBootstrap({
       cancelled = true;
     };
   }, [dispatch, indexLevelRef, lastSyncedRef, router, user]);
-}
-
-// Anonymous path. Prefers localStorage; falls back once to any legacy
-// session-id Supabase characters and migrates the most recent down so
-// future bootstraps don't keep refetching.
-async function loadFromLocalOrLegacySupabase(): Promise<Character | null> {
-  const local = getLocalCharacter();
-  if (local) return local;
-
-  try {
-    const res = await fetchWithSession("/api/characters");
-    if (!res.ok) return null;
-    const all = (await res.json()) as Character[];
-    if (all.length === 0) return null;
-    const migrated = all[0];
-    setLocalCharacter(migrated);
-    return migrated;
-  } catch (err) {
-    console.error("legacy session-id fallback failed", err);
-    return null;
-  }
 }
 
 // Signed-in path. Uses the existing active-character / character-list

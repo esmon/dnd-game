@@ -6,20 +6,15 @@ import { supabaseAdmin } from "@/lib/supabase";
 
 // Sign-in claim: lift any anonymous state up to the now-signed-in user.
 //
-// Two sources of "anonymous state" flow in here:
-//   1. A local character the client has been playing with in localStorage
-//      (the post-Phase-4 default for anonymous users). We INSERT it into
-//      characters with user_id set, preserving the client-side UUID so
-//      the bootstrap can transition cleanly.
-//   2. Pre-Phase-4 Supabase rows that were created via session_id and
-//      never claimed. We UPDATE them all to user_id = auth.uid() in one
-//      shot, scoped to the caller's session_id and user_id IS NULL.
+// Anonymous players keep a single character in localStorage. We INSERT it
+// into characters with user_id set, preserving the client-side UUID so the
+// bootstrap can transition cleanly.
 //
 // Idempotency: the client guards against repeat calls via
-// `dnd-last-claimed-user-id`. The server keeps it loose: if the local
-// character already exists (PK collision on retry), report that and
-// continue with the session UPDATE. The session UPDATE's `IS NULL` filter
-// makes it idempotent on its own.
+// `dnd-last-claimed-user-id`. If the id already exists and belongs to this
+// user, it's a retry and we skip it. If the existing row isn't theirs (e.g.
+// a local copy of an old session-only row), we never touch that row and
+// save the local copy under a fresh id instead.
 export async function POST(request: NextRequest) {
   const { userId, sessionId } = await getRequestIdentity(request);
   if (!userId) {
@@ -38,44 +33,48 @@ export async function POST(request: NextRequest) {
       ...body.localCharacter,
       user_id: userId,
       session_id: sessionId ?? body.localCharacter.session_id ?? "",
+      // Set only by the avatar route, after it stores the file.
+      avatar_url: null,
     };
-    const { data, error } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from("characters")
       .insert(insert)
-      .select()
+      .select("id")
       .maybeSingle();
 
-    if (error) {
-      // 23505 = unique_violation — someone (probably a previous claim
-      // attempt) already inserted this row. Treat as a no-op and
-      // continue with the session-id sweep.
-      if (error.code === "23505") {
-        localClaimSkipped = true;
-      } else {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+    // 23505 = unique_violation: a row with this id already exists.
+    if (error?.code === "23505") {
+      const existing = await supabaseAdmin
+        .from("characters")
+        .select("user_id")
+        .eq("id", insert.id)
+        .maybeSingle();
+      if (existing.error) {
+        return NextResponse.json(
+          { error: existing.error.message },
+          { status: 500 },
+        );
       }
-    } else if (data) {
-      localClaimedId = (data as Character).id;
+      if (existing.data?.user_id === userId) {
+        localClaimSkipped = true;
+        error = null;
+      } else {
+        ({ data, error } = await supabaseAdmin
+          .from("characters")
+          .insert({ ...insert, id: crypto.randomUUID() })
+          .select("id")
+          .maybeSingle());
+      }
     }
-  }
 
-  let sessionRowsClaimedCount = 0;
-  if (sessionId) {
-    const { data, error } = await supabaseAdmin
-      .from("characters")
-      .update({ user_id: userId })
-      .eq("session_id", sessionId)
-      .is("user_id", null)
-      .select("id");
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    sessionRowsClaimedCount = data?.length ?? 0;
+    if (data) localClaimedId = data.id as string;
   }
 
   return NextResponse.json({
     localClaimedId,
     localClaimSkipped,
-    sessionRowsClaimedCount,
   });
 }

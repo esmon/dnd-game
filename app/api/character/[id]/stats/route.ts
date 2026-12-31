@@ -38,7 +38,7 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params;
 
   const identity = await getRequestIdentity(request);
-  if (!identity.userId && !identity.sessionId) {
+  if (!identity.userId) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
   // access (same pattern as the main PATCH).
   const { data: rowData, error: rowError } = await supabaseAdmin
     .from("characters")
-    .select("id, user_id, session_id")
+    .select("id, user_id")
     .eq("id", id)
     .maybeSingle();
   if (rowError) {
