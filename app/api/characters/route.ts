@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestIdentity } from "@/lib/auth/server-identity";
-import { supabase, supabaseAdmin } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/supabase";
 import type {
   AbilityScores,
   Character,
@@ -121,7 +121,7 @@ export async function GET(request: NextRequest) {
   // Signed-in: filter by user_id. Anonymous: filter by session_id but
   // exclude already-claimed rows so signed-out browsers don't see the
   // chars they bound to an account.
-  const query = supabase
+  const query = supabaseAdmin
     .from("characters")
     .select("*")
     .order("created_at", { ascending: false });

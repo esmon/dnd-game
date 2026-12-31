@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestIdentity, isOwnedBy } from "@/lib/auth/server-identity";
-import { supabase, supabaseAdmin } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/supabase";
 import type { Character } from "@/lib/db/schema";
 
 const BUCKET = "character-avatars";
@@ -40,7 +40,7 @@ async function loadOwnedRow(
   // until they sign in.
   if (!identity.userId) return { kind: "forbidden" };
 
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("characters")
     .select("*")
     .eq("id", id)
