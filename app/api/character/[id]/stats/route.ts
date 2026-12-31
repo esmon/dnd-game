@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestIdentity, isOwnedBy } from "@/lib/auth/server-identity";
-import { supabase, supabaseAdmin } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/supabase";
 import type { Character } from "@/lib/db/schema";
 
 // Scalar character sync. The main PATCH route runs validators against
@@ -42,9 +42,9 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  // Ownership check uses the read-only client (same pattern as the
-  // main PATCH) so RLS still gates who sees what.
-  const { data: rowData, error: rowError } = await supabase
+  // The admin client bypasses RLS, so isOwnedBy() below is what gates
+  // access (same pattern as the main PATCH).
+  const { data: rowData, error: rowError } = await supabaseAdmin
     .from("characters")
     .select("id, user_id, session_id")
     .eq("id", id)
