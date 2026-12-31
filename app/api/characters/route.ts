@@ -110,25 +110,16 @@ function spellsAreSubsetById(equipped: Spell[], known: Spell[]): boolean {
 }
 
 export async function GET(request: NextRequest) {
-  const { userId, sessionId } = await getRequestIdentity(request);
-  if (!userId && !sessionId) {
-    return NextResponse.json(
-      { error: "missing identity (auth or X-Session-Id)" },
-      { status: 400 },
-    );
+  const { userId } = await getRequestIdentity(request);
+  if (!userId) {
+    return NextResponse.json({ error: "not signed in" }, { status: 401 });
   }
 
-  // Signed-in: filter by user_id. Anonymous: filter by session_id but
-  // exclude already-claimed rows so signed-out browsers don't see the
-  // chars they bound to an account.
-  const query = supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("characters")
     .select("*")
+    .eq("user_id", userId)
     .order("created_at", { ascending: false });
-
-  const { data, error } = userId
-    ? await query.eq("user_id", userId)
-    : await query.eq("session_id", sessionId!).is("user_id", null);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -139,11 +130,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const { userId, sessionId } = await getRequestIdentity(request);
-  if (!userId && !sessionId) {
-    return NextResponse.json(
-      { error: "missing identity (auth or X-Session-Id)" },
-      { status: 400 },
-    );
+  if (!userId) {
+    return NextResponse.json({ error: "not signed in" }, { status: 401 });
   }
 
   const body = (await request.json()) as Partial<NewCharacter>;
@@ -240,7 +228,8 @@ export async function POST(request: NextRequest) {
     wins: typeof body.wins === "number" ? body.wins : 0,
     losses: typeof body.losses === "number" ? body.losses : 0,
     runaways: typeof body.runaways === "number" ? body.runaways : 0,
-    avatar_url: body.avatar_url ?? null,
+    // Set only by the avatar route, after it stores the file.
+    avatar_url: null,
   };
 
   if (

@@ -15,12 +15,11 @@ const CLAIMED_FOR_KEY = "dnd-last-claimed-user-id";
 type ClaimResult = {
   localClaimedId: string | null;
   localClaimSkipped: boolean;
-  sessionRowsClaimedCount: number;
 };
 
 // On first sign-in for a given user_id (per browser), POST any local
-// character + claim any session-id-only Supabase rows. Reloads the page
-// after a successful claim so the bootstrap re-runs with the new state.
+// character so it's saved to the account. Reloads the page after
+// a successful claim so the bootstrap re-runs with the new state.
 //
 // Dedup is keyed by user_id so the same browser can claim again after
 // switching accounts (sign out → sign in as someone else).
@@ -66,9 +65,7 @@ export function useAuthClaim() {
         // Reload only when something actually changed; otherwise the
         // existing render is already correct.
         const changed =
-          !!localCharacter ||
-          result.localClaimedId !== null ||
-          result.sessionRowsClaimedCount > 0;
+          !!localCharacter || result.localClaimedId !== null;
         if (changed) {
           window.location.reload();
         }

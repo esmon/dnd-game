@@ -53,10 +53,10 @@ Story mode adds three tables on top of the existing `characters` and coop `campa
 Three tiers of persistence, picked at bootstrap by `dbUpdatedAt` comparison:
 
 - **Signed-in Supabase** — `characters` and story tables scoped by `auth.uid()` via RLS.
-- **Anonymous session-id** — a `dnd-session-id` UUID in localStorage; server ties anonymous character rows to it via the `X-Session-Id` header.
+- **Anonymous session-id** — a `dnd-session-id` UUID in localStorage; sent as the `X-Session-Id` header and recorded on new rows. It grants no access: signed-out characters live only in localStorage, and character API routes require sign-in.
 - **Local cache** — a most-recent-play snapshot for fast bootstrap.
 
-Sign-in is Supabase magic-link OTP at `/auth/sign-in`, with a `next` param that survives the callback. On first sign-in per browser/user, `AuthClaimer` (mounted in the root layout) POSTs `/api/auth/claim` to attach the anonymous character + any session-id-only Supabase rows to the user, then hard-reloads.
+Sign-in is Supabase magic-link OTP at `/auth/sign-in`, with a `next` param that survives the callback. On first sign-in per browser/user, `AuthClaimer` (mounted in the root layout) POSTs `/api/auth/claim` to save the anonymous localStorage character to the user, then hard-reloads.
 
 The middleware refreshes Supabase auth cookies on every non-static request. Sign-out clears the session and reloads.
 

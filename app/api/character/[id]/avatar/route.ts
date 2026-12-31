@@ -17,12 +17,17 @@ type RouteContext = { params: Promise<{ id: string }> };
 // Parse the storage object path back out of the public URL we wrote
 // to characters.avatar_url. Used so an avatar swap can delete the
 // previous file instead of leaving orphaned blobs in the bucket.
-function pathFromPublicUrl(url: string | null): string | null {
+// Returns null unless the file sits directly in this character's own
+// folder, so one character can never delete another's file.
+function ownAvatarPath(url: string | null, characterId: string): string | null {
   if (!url) return null;
   const marker = `/${BUCKET}/`;
   const i = url.indexOf(marker);
   if (i < 0) return null;
-  return url.slice(i + marker.length);
+  const [folder, file, ...rest] = url.slice(i + marker.length).split("/");
+  if (folder !== characterId || rest.length > 0) return null;
+  if (!/^[0-9a-f-]+\.(png|jpg|webp)$/.test(file ?? "")) return null;
+  return `${folder}/${file}`;
 }
 
 async function loadOwnedRow(
@@ -95,7 +100,7 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
 
   // Fresh uuid in the path so a swap produces a brand new URL — keeps
   // the browser from showing a cached old avatar after change.
-  const path = `${id}/${crypto.randomUUID()}.${ext}`;
+  const path = `${owned.row.id}/${crypto.randomUUID()}.${ext}`;
   const buf = await file.arrayBuffer();
   const { error: uploadError } = await supabaseAdmin.storage
     .from(BUCKET)
@@ -128,7 +133,10 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
   // Delete the previous avatar file (if any) once the new one is
   // safely persisted. Errors here are non-blocking — we already have
   // a working new avatar.
-  const previousPath = pathFromPublicUrl(owned.row.avatar_url ?? null);
+  const previousPath = ownAvatarPath(
+    owned.row.avatar_url ?? null,
+    owned.row.id,
+  );
   if (previousPath && previousPath !== path) {
     void supabaseAdmin.storage.from(BUCKET).remove([previousPath]);
   }
@@ -149,7 +157,10 @@ export async function DELETE(request: NextRequest, ctx: RouteContext) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  const previousPath = pathFromPublicUrl(owned.row.avatar_url ?? null);
+  const previousPath = ownAvatarPath(
+    owned.row.avatar_url ?? null,
+    owned.row.id,
+  );
   const { data: updated, error: updateError } = await supabaseAdmin
     .from("characters")
     .update({ avatar_url: null })
