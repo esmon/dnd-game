@@ -38,22 +38,6 @@ create trigger characters_set_updated_at
   for each row
   execute function set_updated_at();
 
--- Enable RLS but allow reads for everyone (publishable key)
+-- RLS on with no policies: only the service role (used by the API routes)
+-- can access characters.
 alter table characters enable row level security;
-
-create policy "Allow public read access"
-  on characters for select
-  using (true);
-
-create policy "Allow service role insert"
-  on characters for insert
-  with check (true);
-
-create policy "Allow service role update"
-  on characters for update
-  using (true)
-  with check (true);
-
-create policy "Allow service role delete"
-  on characters for delete
-  using (true);
